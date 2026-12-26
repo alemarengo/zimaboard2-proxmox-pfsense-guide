@@ -4,9 +4,9 @@
 
 **English** | [Italiano](README.it.md)
 
-ZimaBoard 2 can be used as a dedicated firewall, but its hardware also makes it an interesting little virtualization host. This guide explores a different approach: run pfSense CE in a virtual machine on Proxmox VE, and reserve room for isolated infrastructure services.
+[ZimaBoard 2 by ZimaSpace](https://www.zimaspace.com/products/single-board2-server) can be used as a dedicated firewall, but its hardware also makes it an interesting little virtualization host. This guide explores a different approach: run pfSense CE in a virtual machine on Proxmox VE, and reserve room for isolated infrastructure services.
 
-The idea is simple: give the network gateway priority, while using the remaining resources for useful services rather than leaving them idle.
+The idea is simple: give the network gateway priority, while using the remaining resources for useful services rather than leaving them idle. Its x86 platform, dual 2.5 GbE ports and virtualization support make the board particularly interesting for this project (see the [official ZimaSpace specifications](https://www.zimaspace.com/products/single-board2-server)).
 
 > **Status:** Initial guide based on a working homelab architecture and official documentation. The examples below are deliberately generic. They are not a dump of a production configuration, and this is not a claim that every step has been validated on every release of the software.
 
@@ -55,7 +55,7 @@ Keep the existing router connected during initial setup. Configure and test the 
 
 ## 2. Install Proxmox and separate the WAN from the LAN
 
-Follow the official Proxmox installation guide. After installation, check the Linux network interfaces with read-only commands:
+For USB boot and alternative operating systems, also consult the [ZimaSpace third-party OS installation guide](https://www.zimaspace.com/docs/hardware/third-party-os-install). Follow the official Proxmox installation guide. After installation, check the Linux network interfaces with read-only commands:
 
 ```sh
 ip -br link
@@ -156,10 +156,16 @@ To protect the network, this repository intentionally excludes private topology 
 
 ## References and inspiration
 
-- [ZimaSpace: ZimaBoard 2](https://www.zimaspace.com/products/single-board2-server) and [IceWhale on GitHub](https://github.com/IceWhaleTech).
-- [IceWhale Community Forum](https://community.zimaspace.com/).
+- [ZimaSpace: ZimaBoard 2](https://www.zimaspace.com/products/single-board2-server) and [hardware documentation](https://www.zimaspace.com/docs/hardware/).
+- [ZimaSpace: installing Proxmox and configuring a cluster on ZimaBoard](https://shop.zimaspace.com/blogs/zima-campaign-hub/configuring-a-cluster-in-proxmox-with-zimaboard), for exploring the platform beyond a single node.
 - [Netgate: Virtualizing with Proxmox VE](https://docs.netgate.com/pfsense/en/latest/recipes/virtualize-proxmox-ve.html)
 - [Netgate: Installation walkthrough](https://docs.netgate.com/pfsense/en/latest/install/install-walkthrough.html)
 - [Netgate: VirtIO](https://docs.netgate.com/pfsense/en/latest/virtualization/virtio.html)
 - [Proxmox VE Administration Guide](https://pve.proxmox.com/pve-docs/pve-admin-guide.html)
 - [Okami111's ZimaBoard 2 OPNsense firewall repository](https://github.com/Okami111/zimaboard2-opnsense-firewall), which inspired the guide format. Its approach uses OPNsense directly on the hardware; this guide instead focuses on pfSense under Proxmox. The wording and architecture diagram here are original.
+
+## ZimaSpace and the community
+
+An independent community project, not an official or sponsored guide. For hardware information, ideas and other projects: [ZimaSpace](https://www.zimaspace.com/) · [IceWhale Community Forum](https://community.zimaspace.com/) · [IceWhale on GitHub](https://github.com/IceWhaleTech).
+
+[Discord](https://discord.gg/f9nzbmpMtU) · [Instagram](https://www.instagram.com/zima_space) · [X / @ZimaSpace](https://x.com/ZimaSpace) · [Facebook](https://www.facebook.com/zimaboard) · [YouTube](https://www.youtube.com/@ZimaSpace)
