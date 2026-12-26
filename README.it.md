@@ -14,7 +14,7 @@
 
 **Indice**
 
-[Architettura](#it-architecture) · [Perché virtualizzare](#it-why) · [Prerequisiti](#it-requirements) · [Proxmox e rete](#it-proxmox) · [VM pfSense](#it-vm)
+[Architettura](#it-architecture) · [Perché virtualizzare](#it-why) · [Prerequisiti](#it-requirements) · [Installazione su eMMC](#it-emmc) · [Proxmox e rete](#it-proxmox) · [VM pfSense](#it-vm)
 
 [Firewall](#it-firewall) · [Migrazione e collaudo](#it-validation) · [Servizi](#it-services) · [Backup e ripristino](#it-backup) · [Risoluzione dei problemi](#it-troubleshooting)
 
@@ -80,6 +80,39 @@ Scaricare i supporti di installazione da [Proxmox](https://www.proxmox.com/en/do
 > L'installer di Proxmox cancella il disco selezionato: identificarlo con attenzione.
 
 Mantenere collegato il router esistente durante la configurazione iniziale. Configurare e collaudare il nuovo firewall su una sottorete LAN distinta, evitando server DHCP concorrenti e indirizzi gateway duplicati.
+
+<a name="it-emmc"></a>
+
+#### Nota di installazione: Proxmox sulla eMMC integrata
+
+Durante il setup iniziale, l'installer ISO di Proxmox rilevava la eMMC integrata ma si interrompeva con questo errore:
+
+```text
+unable to get device for partition 1 on device /dev/mmcblk0
+```
+
+Il cambio dell'immagine ISO e i tentativi di ricreare la tabella delle partizioni non risolvevano il problema. L'installazione è stata poi completata. L'indizio utile riguarda la denominazione delle partizioni eMMC in Linux: la partizione 1 di `/dev/mmcblk0` è, ad esempio, `/dev/mmcblk0p1`, non `/dev/mmcblk01`.
+
+> [!WARNING]
+> Per una nuova installazione Proxmox operativa 24/7, è preferibile un SSD SATA supportato e adatto a sostenere le scritture. Il [forum di supporto Proxmox](https://forum.proxmox.com/threads/unable-to-get-device-for-partition-1-on-device-dev-mmcblk0.42348/) documenta la mancanza di supporto standard dell'installer per la eMMC e i rischi di usura della memoria flash. Quella che segue è una procedura non ufficiale, dipendente dalla versione, e non rappresenta una configurazione consigliata per la produzione.
+
+<details>
+<summary><strong>Workaround storico e diagnosi (eMMC)</strong></summary>
+
+1. Avviare la chiavetta di installazione in modalità debug e raggiungere la shell dell'installer in cui sono disponibili gli script di installazione.
+2. Identificare correttamente il dispositivo di destinazione, distinguendolo dalla chiavetta USB e dalle aree di avvio hardware della eMMC. Eseguire un controllo in sola lettura:
+
+   ```sh
+   lsblk -o NAME,SIZE,RO,TYPE,MOUNTPOINTS
+   ```
+
+3. Consultare l'articolo [Install Proxmox VE on eMMC di iBug](https://ibug.io/blog/2022/03/install-proxmox-ve-emmc/) (2022, aggiornato nel 2024). L'autore illustra una modifica mirata alla logica con cui l'installer determina il nome del dispositivo di partizione, aggiungendo il separatore `p` prima del numero per le memorie MMC. Il file documentato cambia in base alla release: `/usr/share/perl5/Proxmox/Sys/Block.pm` per VE 8 e `/usr/bin/proxinstall` per VE 7. Verificare sempre il codice effettivo dell'installer prima di modificare alcunché: non esiste qui una patch universale verificata per le release successive.
+4. Soltanto in un ambiente di nuova installazione e dopo aver salvato eventuali dati esistenti, seguire le istruzioni relative alla versione se il codice corrisponde. Riprendere l'installazione e selezionare il dispositivo dati previsto, mai un'area di avvio hardware della eMMC o la chiavetta USB.
+5. A installazione conclusa, rimuovere la chiavetta e verificare che la macchina si avvii dal supporto previsto. Collaudare host e rete prima di avviare pfSense.
+
+Il workaround è attribuito a iBug. Non attesto che la patch esatta sia stata registrata durante il setup originale o collaudata sulle release attuali. Evitare di modificare un host già operativo, cancellare ripetutamente le tabelle delle partizioni o applicare il workaround alla cieca. Un SSD supportato rimane l'alternativa preferibile. La [guida amministrativa Proxmox](https://pve.proxmox.com/pve-docs/pve-admin-guide.html) documenta anche l'installazione su una versione compatibile di Debian per utenti esperti, ma ciò non risolve il tema dell'usura della eMMC.
+
+</details>
 
 <a name="it-proxmox"></a>
 
@@ -190,6 +223,7 @@ Collaudare il ripristino in un ambiente isolato prima di dichiarare che il siste
 
 | Sintomo | Prime verifiche |
 | --- | --- |
+| L'installazione ISO fallisce sulla eMMC | [Consultare la nota di installazione](#it-emmc); preferire un SSD supportato |
 | La VM torna continuamente all'installer | ISO collegata e ordine di avvio; scollegare l'ISO dopo l'installazione |
 | L'installer non scarica i pacchetti | Collegamento temporaneo, DHCP, gateway, DNS e raggiungibilità Internet |
 | La WAN rimane offline | Associazione delle porte fisiche, parametri VLAN/PPPoE dell'operatore, log del firewall |
