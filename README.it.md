@@ -4,9 +4,9 @@
 
 [English](README.md) | **Italiano**
 
-ZimaBoard 2 può essere utilizzato come firewall dedicato, ma le sue caratteristiche hardware lo rendono anche un interessante host di virtualizzazione compatto. Questa guida esplora un approccio diverso: eseguire pfSense CE in una macchina virtuale su Proxmox VE, lasciando risorse disponibili per altri servizi infrastrutturali isolati.
+[ZimaBoard 2 di ZimaSpace](https://www.zimaspace.com/it/products/single-board2-server) può essere utilizzato come firewall dedicato, ma le sue caratteristiche hardware lo rendono anche un interessante host di virtualizzazione compatto. Questa guida esplora un approccio diverso: eseguire pfSense CE in una macchina virtuale su Proxmox VE, lasciando risorse disponibili per altri servizi infrastrutturali isolati.
 
-L'idea è semplice: dare priorità al gateway di rete e utilizzare le risorse rimanenti per servizi utili.
+L'idea è semplice: dare priorità al gateway di rete e utilizzare le risorse rimanenti per servizi utili. La piattaforma x86, le due porte Ethernet da 2,5 GbE e il supporto alla virtualizzazione rendono questa scheda particolarmente interessante per il progetto (si vedano le [specifiche ufficiali ZimaSpace](https://www.zimaspace.com/it/products/single-board2-server)).
 
 > **Stato:** prima edizione della guida, basata su un'architettura homelab funzionante e sulla documentazione ufficiale. Gli esempi sono volutamente generici: non costituiscono un'esportazione della configurazione reale, né attestano che tutti i passaggi siano stati collaudati con ogni versione del software.
 
@@ -55,7 +55,7 @@ Mantenere collegato il router esistente durante la configurazione iniziale. Conf
 
 ## 2. Installare Proxmox e separare WAN e LAN
 
-Seguire la guida ufficiale di installazione di Proxmox. Dopo l'installazione, controllare le interfacce di rete Linux con questi comandi in sola lettura:
+Per l'avvio da USB e l'installazione di un sistema operativo alternativo, consultare anche la [guida ZimaSpace ai sistemi operativi di terze parti](https://www.zimaspace.com/docs/hardware/third-party-os-install). Seguire la guida ufficiale di installazione di Proxmox. Dopo l'installazione, controllare le interfacce di rete Linux con questi comandi in sola lettura:
 
 ```sh
 ip -br link
@@ -156,10 +156,16 @@ Per proteggere la rete, il repository esclude intenzionalmente i dettagli della 
 
 ## Riferimenti e ispirazione
 
-- [ZimaSpace: ZimaBoard 2](https://www.zimaspace.com/products/single-board2-server) e [IceWhale su GitHub](https://github.com/IceWhaleTech).
-- [IceWhale Community Forum](https://community.zimaspace.com/).
+- [ZimaSpace: ZimaBoard 2 (IT)](https://www.zimaspace.com/it/products/single-board2-server) e [documentazione hardware](https://www.zimaspace.com/docs/hardware/).
+- [ZimaSpace: installazione di Proxmox e configurazione di un cluster su ZimaBoard](https://shop.zimaspace.com/blogs/zima-campaign-hub/configuring-a-cluster-in-proxmox-with-zimaboard), per approfondire le possibilità della piattaforma oltre il singolo nodo.
 - [Netgate: virtualizzazione con Proxmox VE](https://docs.netgate.com/pfsense/en/latest/recipes/virtualize-proxmox-ve.html)
 - [Netgate: guida all'installazione](https://docs.netgate.com/pfsense/en/latest/install/install-walkthrough.html)
 - [Netgate: VirtIO](https://docs.netgate.com/pfsense/en/latest/virtualization/virtio.html)
 - [Proxmox VE Administration Guide](https://pve.proxmox.com/pve-docs/pve-admin-guide.html)
 - [Repository di Okami111 sul firewall OPNsense per ZimaBoard 2](https://github.com/Okami111/zimaboard2-opnsense-firewall), da cui ho tratto ispirazione per il formato della guida. Il suo approccio prevede OPNsense direttamente sull'hardware; questa guida si concentra invece su pfSense virtualizzato su Proxmox. Il testo e il diagramma dell'architettura sono originali.
+
+## ZimaSpace e la community
+
+Progetto indipendente della community, non una guida ufficiale né sponsorizzata. Per approfondimenti sull'hardware, idee e altri progetti: [ZimaSpace](https://www.zimaspace.com/it) · [IceWhale Community Forum](https://community.zimaspace.com/) · [IceWhale su GitHub](https://github.com/IceWhaleTech).
+
+[Discord](https://discord.gg/f9nzbmpMtU) · [Instagram](https://www.instagram.com/zima_space) · [X / @ZimaSpace](https://x.com/ZimaSpace) · [Facebook](https://www.facebook.com/zimaboard) · [YouTube](https://www.youtube.com/@ZimaSpace)
