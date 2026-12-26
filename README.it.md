@@ -1,0 +1,165 @@
+# ZimaBoard 2 come router e firewall virtualizzato
+
+**Proxmox VE + pfSense CE: un firewall che lascia spazio al resto dell'homelab.**
+
+[English](README.md) | **Italiano**
+
+ZimaBoard 2 può essere utilizzato come firewall dedicato, ma le sue caratteristiche hardware lo rendono anche un interessante host di virtualizzazione compatto. Questa guida esplora un approccio diverso: eseguire pfSense CE in una macchina virtuale su Proxmox VE, lasciando risorse disponibili per altri servizi infrastrutturali isolati.
+
+L'idea è semplice: dare priorità al gateway di rete e utilizzare le risorse rimanenti per servizi utili.
+
+> **Stato:** prima edizione della guida, basata su un'architettura homelab funzionante e sulla documentazione ufficiale. Gli esempi sono volutamente generici: non costituiscono un'esportazione della configurazione reale, né attestano che tutti i passaggi siano stati collaudati con ogni versione del software.
+
+## Il risultato
+
+```mermaid
+flowchart LR
+    Internet --> ONT[Modem o ONT]
+    ONT --> WAN[Porta WAN fisica]
+    WAN --> BW[Bridge WAN Proxmox]
+    BW --> FW[VM pfSense CE]
+    FW --> BL[Bridge LAN Proxmox]
+    BL --> LAN[Porta LAN fisica]
+    LAN --> SW[Switch LAN / access point]
+    SW --> Clients[Client LAN]
+    BL --> Host[Gestione Proxmox]
+    BL --> Services[VM / container isolati opzionali]
+```
+
+- Un firewall virtualizzato con percorsi WAN e LAN dedicati.
+- Routing, DHCP, DNS e applicazione delle regole di rete gestiti da pfSense.
+- Un host Proxmox capace di ospitare altri carichi di lavoro in VM o container separati, senza esporli direttamente alla WAN.
+- Una procedura per tornare al router precedente e un piano di ripristino basato su backup indipendenti.
+
+## Perché virtualizzare?
+
+| Approccio | Vantaggio | Compromesso |
+| --- | --- | --- |
+| Firewall bare metal | Meno livelli software e dispositivo dedicato esclusivamente al firewall | Nessun hypervisor general purpose sulla stessa scheda |
+| VM pfSense su Proxmox | Isolamento logico, flessibilità nella distribuzione dei servizi, backup della VM | Più dipendenze; la manutenzione dell'host interrompe il routing |
+
+Per un piccolo homelab preferisco il secondo approccio, a condizione che il firewall disponga di risorse sufficienti e riservate, non condivida mai il bridge WAN con carichi di lavoro estranei e possa avviarsi prima dei servizi che dipendono da esso.
+
+Virtualizzazione non significa alta disponibilità. Se la scheda fisica o l'hypervisor si guastano, anche la VM del firewall si arresta. La capacità di ripristino e un'alternativa funzionante sono più importanti della semplice possibilità di eseguire altri servizi.
+
+## 1. Prima di iniziare
+
+- Uno ZimaBoard 2 con due interfacce Ethernet utilizzabili, un alimentatore compatibile, spazio di archiviazione per Proxmox e le sue VM e un secondo computer per l'amministrazione.
+- Una chiavetta USB avviabile, monitor, tastiera e accesso alla console locale.
+- Un router esistente da mantenere disponibile per la migrazione e l'eventuale ripristino.
+- I parametri del proprio operatore Internet: DHCP o PPPoE, eventuale VLAN, credenziali, MTU (Maximum Transmission Unit) e impostazioni IPv6. Recuperarli direttamente dall'operatore o dalla configurazione esistente.
+
+Scaricare i supporti di installazione da [Proxmox](https://www.proxmox.com/en/downloads) e [Netgate](https://docs.netgate.com/pfsense/en/latest/install/download-installer-image.html). Controllare i requisiti dichiarati e verificare i checksum delle immagini, quando disponibili. L'installer di Proxmox cancella il disco selezionato: identificarlo con attenzione.
+
+Mantenere collegato il router esistente durante la configurazione iniziale. Configurare e collaudare il nuovo firewall su una sottorete LAN distinta, evitando server DHCP concorrenti e indirizzi gateway duplicati.
+
+## 2. Installare Proxmox e separare WAN e LAN
+
+Seguire la guida ufficiale di installazione di Proxmox. Dopo l'installazione, controllare le interfacce di rete Linux con questi comandi in sola lettura:
+
+```sh
+ip -br link
+ip -br addr
+```
+
+Identificare ogni porta fisica attraverso lo stato effettivo del collegamento: i nomi delle interfacce possono variare tra dispositivi e installazioni. In **Node → System → Network**, creare due bridge Linux:
+
+| Bridge | Porta fisica | VM/container collegati | Gestione host |
+| --- | --- | --- | --- |
+| WAN | Porta collegata al modem/ONT | Soltanto interfaccia WAN di pfSense | Nessun indirizzo di gestione |
+| LAN | Porta collegata allo switch LAN | Interfaccia LAN di pfSense ed eventuali guest interni | Solo dalla LAN |
+
+Assegnare al bridge LAN un indirizzo IP di gestione appartenente alla propria sottorete LAN, senza assegnarlo al bridge WAN. Scegliere un gateway raggiungibile nella rete di prova ed evitare indirizzi duplicati.
+
+Se l'operatore richiede una WAN con VLAN, il bridge WAN deve inoltrare correttamente il tag necessario. Applicare il tagging VLAN in un solo livello, quello previsto, senza duplicarlo. Approfondimento: [guida Netgate alla rete Proxmox](https://docs.netgate.com/pfsense/en/latest/recipes/virtualize-proxmox-ve.html).
+
+**Importante:** utilizzare una console locale per applicare modifiche che potrebbero interrompere l'accesso amministrativo. Conservare una copia della configurazione di rete precedente e verificare l'assegnazione dei cavi prima di spostare il collegamento in produzione.
+
+## 3. Creare e installare la VM pfSense
+
+1. Caricare l'immagine ISO AMD64 appropriata nello storage ISO di Proxmox.
+2. Creare una VM con CPU, RAM dedicata e spazio su disco virtuale adeguati alla versione di pfSense e al carico previsto. Utilizzare le opzioni supportate di firmware, storage virtuale e rete indicate nella [guida ufficiale Netgate per Proxmox](https://docs.netgate.com/pfsense/en/latest/recipes/virtualize-proxmox-ve.html).
+3. Collegare due schede di rete virtuali VirtIO: una al bridge WAN, l'altra al bridge LAN. Annotare l'associazione di ciascuna.
+4. Avviare la VM dall'ISO. Il [Netgate Installer](https://docs.netgate.com/pfsense/en/latest/install/netinstaller.html) necessita di accesso a Internet. Per il collaudo, utilizzare temporaneamente un collegamento DHCP attraverso il router esistente, mantenendo isolata la LAN della VM.
+5. Selezionare pfSense CE e il relativo disco virtuale. Completare l'installazione, scollegare l'ISO, impostare il disco virtuale come primo dispositivo di avvio e riavviare. Dovrebbe comparire la console di pfSense anziché l'installer.
+6. Identificare e assegnare correttamente WAN e LAN. Non copiare i nomi delle interfacce di altre installazioni.
+
+## 4. Configurare il firewall
+
+Da un client collegato alla nuova LAN, aprire l'interfaccia web di pfSense. Impostare una password amministrativa robusta, il fuso orario e la configurazione DNS. Configurare l'indirizzo LAN e l'intervallo DHCP secondo il proprio piano di indirizzamento, escludendo dal pool gli indirizzi del firewall e di gestione dell'host.
+
+Controllare **System → Advanced → Networking** e seguire le raccomandazioni Netgate aggiornate sul [VirtIO offloading](https://docs.netgate.com/pfsense/en/latest/virtualization/virtio.html), compreso l'offload hardware del checksum. Evitare ottimizzazioni non verificate.
+
+Partire da regole WAN restrittive e dalle sole politiche LAN necessarie alla propria rete. Non esporre a Internet le interfacce di amministrazione di pfSense o Proxmox.
+
+### DHCP o PPPoE?
+
+Scegliere il metodo richiesto dall'operatore. Se la connessione utilizza DHCP, non è necessario configurare PPPoE. Se richiede PPPoE su VLAN, creare l'interfaccia con il tag previsto sul percorso WAN, assegnarla alla WAN e configurare PPPoE con le credenziali dell'operatore. Utilizzare MTU e ID VLAN documentati dall'operatore: non sono valori universali.
+
+Durante le prove dietro il router esistente, è possibile che la WAN riceva un indirizzo privato. Verificare le opzioni di blocco delle reti private per questa configurazione temporanea, poi ripristinare la politica appropriata al momento della migrazione in produzione. Consultare la [documentazione Netgate sulla configurazione delle interfacce](https://docs.netgate.com/pfsense/en/latest/config/interface-configuration.html).
+
+## 5. Migrare e collaudare
+
+Pianificare una finestra di manutenzione: la sostituzione del gateway interrompe la connessione Internet. Salvare privatamente le configurazioni del firewall e dell'hypervisor prima di spostare i cavi.
+
+1. Scollegare il router precedente dal modem/ONT.
+2. Collegare il modem/ONT alla porta WAN dello ZimaBoard e la porta LAN allo switch.
+3. Verificare che pfSense stabilisca il collegamento WAN, che i client LAN ricevano i parametri DHCP previsti, risolvano i nomi DNS e raggiungano siti HTTPS.
+4. Verificare che Proxmox e pfSense siano raggiungibili esclusivamente dalla LAN di gestione prevista.
+5. Configurare l'avvio automatico della VM firewall prima dei servizi dipendenti. Dopo un riavvio controllato, verificare che l'intera rete torni operativa.
+
+Se la migrazione non riesce, fermarsi e ricollegare il router precedente secondo il cablaggio originale documentato. Non ripetere modifiche da remoto senza una possibilità di ripristino locale.
+
+### Checklist di collaudo
+
+- [ ] Porte fisiche WAN/LAN corrette e velocità negoziata verificata.
+- [ ] Indirizzo WAN, routing e gateway disponibili.
+- [ ] DHCP LAN, risoluzione DNS e connessione HTTPS funzionanti.
+- [ ] Interfacce amministrative limitate alla rete di gestione prevista.
+- [ ] Eventuali dipendenze IPv6 o wireless collaudate separatamente.
+- [ ] Avvio automatico della VM firewall e ripristino della rete dopo un riavvio controllato.
+- [ ] Backup e procedura di ritorno alla configurazione precedente verificati in modo indipendente.
+
+Usare `ethtool <physical-interface>` su Proxmox, se disponibile, per controllare la velocità negoziata dalla porta fisica. La velocità nominale di una scheda virtuale non misura la velocità della connessione Internet. Misurare separatamente le prestazioni effettive da un client LAN cablato.
+
+## 6. Organizzare il resto dell'homelab
+
+Aggiungere eventuali servizi interni, in VM o container separati, soltanto dopo aver stabilizzato il routing. Ne sono esempi un servizio di filtraggio DNS, un reverse proxy interno, un sistema di monitoraggio o un ambiente di sperimentazione. Sono possibili utilizzi, non requisiti né un elenco dei servizi effettivamente installati.
+
+- Assegnare prima le risorse sufficienti al firewall, limitare i carichi concorrenti ed evitare l'esaurimento dello spazio su disco.
+- Avviare il firewall prima dei servizi dipendenti dalla rete; mantenere il routing essenziale indipendente dai servizi sperimentali.
+- Evitare dipendenze circolari, come un servizio DNS che non può partire senza il firewall e un firewall che non funziona finché quel DNS non è attivo.
+- Tenere gli altri guest lontani dal bridge WAN diretto. I servizi esposti pubblicamente richiedono politiche di rete e isolamento progettati appositamente.
+
+## 7. Backup e disaster recovery
+
+Esportare la configurazione di pfSense tramite **Diagnostics → Backup & Restore** e proteggere il file, poiché può contenere informazioni di rete riservate e credenziali. Conservare separatamente un backup della VM e delle configurazioni di rete e storage di Proxmox. Mantenere copie esterne al dispositivo, con credenziali accessibili attraverso una procedura di recupero protetta.
+
+Collaudare il ripristino in un ambiente isolato prima di dichiarare che il sistema è ricostruibile. Tenere il router precedente disponibile come alternativa. Il buon esito di un backup pianificato, da solo, non dimostra che il ripristino funzioni.
+
+## Risoluzione dei problemi
+
+| Sintomo | Prime verifiche |
+| --- | --- |
+| La VM torna continuamente all'installer | ISO collegata e ordine di avvio; scollegare l'ISO dopo l'installazione |
+| L'installer non scarica i pacchetti | Collegamento temporaneo, DHCP, gateway, DNS e raggiungibilità Internet |
+| La WAN rimane offline | Associazione delle porte fisiche, parametri VLAN/PPPoE dell'operatore, log del firewall |
+| I client ricevono il gateway sbagliato | Server DHCP duplicati o indirizzamento LAN errato |
+| La rete funziona fino al riavvio dell'host | Avvio automatico della VM, ordine di avvio, dipendenze e accessibilità della gestione |
+| Il firewall rallenta sotto carico | Percorso fisico, prestazioni misurate, risorse dei guest e carichi concorrenti |
+
+## Prossimi sviluppi della guida
+
+Questa è una prima edizione pubblica. I prossimi miglioramenti potranno includere fotografie originali dell'hardware opportunamente anonimizzate, schermate generiche di configurazione e una checklist di collaudo riproducibile per versioni specifiche dei software.
+
+Per proteggere la rete, il repository esclude intenzionalmente i dettagli della topologia privata, hostname, indirizzi reali, identificativi, credenziali di accesso, file di configurazione esportati e log. Tutta la documentazione è generica e la cronologia Git è indipendente da qualsiasi progetto privato.
+
+## Riferimenti e ispirazione
+
+- [ZimaSpace: ZimaBoard 2](https://www.zimaspace.com/products/single-board2-server) e [IceWhale su GitHub](https://github.com/IceWhaleTech).
+- [IceWhale Community Forum](https://community.zimaspace.com/).
+- [Netgate: virtualizzazione con Proxmox VE](https://docs.netgate.com/pfsense/en/latest/recipes/virtualize-proxmox-ve.html)
+- [Netgate: guida all'installazione](https://docs.netgate.com/pfsense/en/latest/install/install-walkthrough.html)
+- [Netgate: VirtIO](https://docs.netgate.com/pfsense/en/latest/virtualization/virtio.html)
+- [Proxmox VE Administration Guide](https://pve.proxmox.com/pve-docs/pve-admin-guide.html)
+- [Repository di Okami111 sul firewall OPNsense per ZimaBoard 2](https://github.com/Okami111/zimaboard2-opnsense-firewall), da cui ho tratto ispirazione per il formato della guida. Il suo approccio prevede OPNsense direttamente sull'hardware; questa guida si concentra invece su pfSense virtualizzato su Proxmox. Il testo e il diagramma dell'architettura sono originali.
